@@ -1,46 +1,57 @@
-import Contact from "../models/Contact.js";
+import fs from "fs/promises";
+import path from "path";
+import crypto from "crypto";
 
-async function listContacts(ownerId) {
-  return Contact.findAll({ where: { owner: ownerId } });
+const contactsPath = path.resolve("db", "contacts.json");
+
+async function persist(contacts) {
+    await fs.writeFile(contactsPath, JSON.stringify(contacts, null, 2));
 }
 
-async function getContactById(contactId, ownerId) {
-  return Contact.findOne({ where: { id: contactId, owner: ownerId } });
+async function listContacts() {
+    const data = await fs.readFile(contactsPath, "utf-8");
+    return JSON.parse(data);
 }
 
-async function removeContact(contactId, ownerId) {
-  const contact = await getContactById(contactId, ownerId);
-  if (contact) {
-    await contact.destroy();
-  }
-  return contact;
+async function getContactById(contactId) {
+    const contacts = await listContacts();
+    return contacts.find((contact) => contact.id === contactId) ?? null;
 }
 
-async function addContact(name, email, phone, favorite, ownerId) {
-  return Contact.create({ name, email, phone, favorite, owner: ownerId });
+async function removeContact(contactId) {
+    const contacts = await listContacts();
+    const index = contacts.findIndex((item) => item.id === contactId);
+    if (index === -1) {
+        return null;
+    }
+    const [result] = contacts.splice(index, 1);
+    await persist(contacts);
+    return result;
 }
 
-async function updateContact(contactId, body, ownerId) {
-  const contact = await getContactById(contactId, ownerId);
-  if (contact) {
-    await contact.update(body);
-  }
-  return contact;
+async function addContact(name, email, phone) {
+    const contacts = await listContacts();
+    const newContact = {id: crypto.randomUUID(), name, email, phone};
+    contacts.push(newContact);
+    await persist(contacts);
+    return newContact;
 }
 
-async function updateStatusContact(contactId, body, ownerId) {
-  const contact = await getContactById(contactId, ownerId);
-  if (contact) {
-    await contact.update(body);
-  }
-  return contact;
+async function updateContact(contactId, body) {
+    const contacts = await listContacts();
+    const index = contacts.findIndex((item) => item.id === contactId);
+    if (index === -1) {
+        return null;
+    }
+    contacts[index] = {...contacts[index], ...body};
+    await persist(contacts);
+    return contacts[index];
 }
 
 export default {
-  listContacts,
-  getContactById,
-  removeContact,
-  addContact,
-  updateContact,
-  updateStatusContact,
+    listContacts,
+    getContactById,
+    removeContact,
+    addContact,
+    updateContact,
 };
